@@ -97,6 +97,14 @@ func Fetch(ctx context.Context, c Channel) (Manifest, error) {
 	ctx, cancel := context.WithTimeout(ctx, manifestTimeout)
 	defer cancel()
 
+	// An owner's server, on a build that has one, is asked first (owner.go).
+	if HasOwner() {
+		m, err := fetchOwner(ctx)
+		if !errors.Is(err, errNoOwnerBuild) {
+			return m, err
+		}
+	}
+
 	url := channelURL(c)
 	body, err := get(ctx, url, maxManifest)
 	if err != nil {
@@ -109,10 +117,17 @@ func Fetch(ctx context.Context, c Channel) (Manifest, error) {
 	if err := verify(body, sig, releaseKey); err != nil {
 		return m, err
 	}
-	if err := json.Unmarshal(body, &m); err != nil {
-		return m, fmt.Errorf("update: reading the manifest at %s: %w", url, err)
+	if err := decodeManifest(body, url, &m); err != nil {
+		return m, err
 	}
 	return m, m.Valid()
+}
+
+func decodeManifest(body []byte, url string, m *Manifest) error {
+	if err := json.Unmarshal(body, m); err != nil {
+		return fmt.Errorf("update: reading the manifest at %s: %w", url, err)
+	}
+	return nil
 }
 
 // channelURL is Channel.URL, a variable so a test can serve the channel itself.
