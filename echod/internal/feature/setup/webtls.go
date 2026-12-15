@@ -118,6 +118,10 @@ func (f *Feature) buildHTTPS() {
 // httpsActions are the two actions. Not offered where the Home Assistant link has no key of its own is
 // not how it is done: they are listed always, and refuse without one, so that the reason is in the log.
 func (f *Feature) Actions() []*esphome.Action {
+	return append(f.httpsActions(), f.wakeActions()...)
+}
+
+func (f *Feature) httpsActions() []*esphome.Action {
 	return []*esphome.Action{
 		{
 			Name:        "setup_https_certificate",
