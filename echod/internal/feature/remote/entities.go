@@ -28,7 +28,7 @@ var readOnly = []string{
 	// Off the network for hours: a caller could take the device out of its own reach (Wi-Fi quiet hours).
 	"wifi_quiet_hours", "wifi_quiet_hours_start", "wifi_quiet_hours_end",
 	// The clock: a wrong zone or time server moves every alarm, and a new zone restarts the device.
-	"time_zone", "time_server",
+	"time_zone", "time_server", "device_name",
 	// Listening, watching and keeping.
 	"mic_mute", "microphone_asp_selected", "intercom_drop_in", "talk_back", "record_takes", "baby_monitor", "baby_monitor_light", "camera_live", "screen_camera_dot", "keep_wake_clips", "send_wake_clips_to", "keep_recordings_1",
 	"keep_recordings_2", "presence", "presence_sensitivity", "presence_detection", "gestures", "wake_word_on_home_assistant",

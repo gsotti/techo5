@@ -96,6 +96,7 @@ var notASetting = []string{
 	"bluetooth_pairing", "bluetooth_phone_pairing", "bluetooth_forget", "bluetooth_forget_phones",
 	"check_for_updates", "restart", "purge_cache", "setup_remote", "setup_let_in", "setup_https",
 	"time_zone", "time_server", // files on userdata (feature/timezone), which a settings file does not carry
+	"device_name", // the name file on the state partition (feature/setup), which a settings file does not carry
 }
 
 func setRecordings(slot int) func(*config.Config) {

@@ -74,6 +74,7 @@ var registered = []string{
 	"cpu_cores",
 	"cpu_cores_online",
 	"cpu_temperature",
+	"device_name",
 	"dlna",
 	"duck_on_near_miss",
 	"failure_effect",
