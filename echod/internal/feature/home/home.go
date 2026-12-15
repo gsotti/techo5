@@ -551,6 +551,7 @@ func (f *Feature) Restore(c config.Config) {
 		safe.Go("immich album name at start", func() { defer naming.Done(); f.nameImmichAlbumSoon(id) })
 	}
 	f.weatherOpts.Restore(weatherOptions(c.Home))
+	unitsSel.Set(unitsOption(c.Home.Units))
 	f.weatherSel.Set(chosenOption(c.Home))
 	f.followOpts.Restore(followOptions(c.Home))
 	f.followSel.Set(followOption(c.Home))
@@ -779,7 +780,7 @@ func (f *Feature) accessAction() *esphome.Action {
 }
 
 // Poke has the forecast fetched again now, as after the place it is for has changed.
-func (f *Feature) Poke() { f.wake() }
+func (f *Feature) Poke() { publishUnits(); f.wake() }
 
 // Weather is the current reading for the clock.
 func (f *Feature) Weather() Weather {

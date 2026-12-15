@@ -764,8 +764,9 @@ func TestTheAirPlay2Switch(t *testing.T) {
 	if Has2() || airplay2Missing() == "" {
 		t.Error("AirPlay 2 without its programs")
 	}
-	if n := len(Get().Entities()); n != 3 {
-		t.Errorf("%d switches without AirPlay 2 in the image", n)
+	// AirPlay, its volume, Spotify, and Spotify's quality and normalizing.
+	if n := len(Get().Entities()); n != 5 {
+		t.Errorf("%d entities without AirPlay 2 in the image", n)
 	}
 	dir := t.TempDir()
 	shairport2Path, nqptpPath = filepath.Join(dir, "receiver"), filepath.Join(dir, "nqptp")
@@ -774,7 +775,7 @@ func TestTheAirPlay2Switch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !Has2() || len(Get().Entities()) != 4 {
+	if !Has2() || len(Get().Entities()) != 6 {
 		t.Error("no AirPlay 2 switch with AirPlay 2 in the image")
 	}
 	if config.Get().Streaming.AirPlayClassic {

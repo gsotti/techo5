@@ -21,7 +21,7 @@ func init() { panelscreen.DialWait = 0 }
 var ifTabletReads = []string{"cpu_temperature", "radio_temperature", "load_average", "wifi_signal", "wifi_received", "wifi_sent", "lux"}
 
 var notOnPanel = []string{
-	"update_channel", "airplay", "airplay_sets_volume", "spotify_connect", "addon_listening", "addon_listening_names",
+	"update_channel", "time_server", "airplay", "airplay_sets_volume", "spotify_connect", "spotify_bitrate", "spotify_normalize", "addon_listening", "addon_listening_names",
 	"camera_live", "camera_sound",
 	"bluetooth_audio", "bluetooth_disconnect", "bluetooth_forget", "bluetooth_forget_phones", "bluetooth_pairing",
 	"bluetooth_phone_pairing", "bluetooth_reconnect", "bluetooth_reconnect_phone", "bluetooth_secure_connections",

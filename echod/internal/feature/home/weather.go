@@ -45,7 +45,7 @@ func (f *Feature) buildWeatherSelect() {
 // plus the radar source's and the slideshow's own on a device with a screen to show them on, and the
 // camera view's where it can play a camera's stream (cameraStreamHere).
 func (f *Feature) Entities() []esphome.Entity {
-	out := f.entities()
+	out := append(f.entities(), unitsSel)
 	if cameraStreamHere {
 		return out
 	}

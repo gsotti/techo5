@@ -26,6 +26,9 @@ import (
 	"context"
 	"log/slog"
 	"os"
+	"slices"
+	"strconv"
+	"strings"
 	"sync"
 
 	esphome "github.com/ygelfand/go-esphome-device"
@@ -66,6 +69,8 @@ type Feature struct {
 	airplay, spotify *esphome.Switch
 	airplay2         *esphome.Switch // where the image carries AirPlay 2 (Has2)
 	airplayVolume    *esphome.Switch // AirPlay sets the volume (airplayvolume.go)
+	spotifyBitrate   *esphome.Select // Spotify quality, as on the setup page (bitrateOption)
+	spotifyNormalize *esphome.Switch // Spotify evens out the loudness between songs
 
 	mu      sync.Mutex
 	running context.CancelFunc // what runs for the switches as they were last settled
@@ -99,6 +104,30 @@ func build() *Feature {
 		Base:      esphome.Base{ObjectID: "airplay_sets_volume", Name: "AirPlay sets the volume", Icon: "mdi:volume-source", Category: esphome.CategoryConfig},
 		OnCommand: f.SetAirPlaySetsVolume,
 	}
+	f.spotifyBitrate = &esphome.Select{
+		Base:    esphome.Base{ObjectID: "spotify_bitrate", Name: "Spotify quality", Icon: "mdi:quality-high", Category: esphome.CategoryConfig},
+		Options: bitrateOptions(),
+		OnCommand: func(v string) {
+			kbps, ok := optionBitrate(v)
+			if !ok {
+				f.publishSpotify()
+				return
+			}
+			if err := f.SetSpotifyChoices(kbps, config.Get().Streaming.SpotifyNormalize); err != nil {
+				slog.Error("saving a setting failed", "setting", "spotify_bitrate", "err", err)
+				f.publishSpotify()
+			}
+		},
+	}
+	f.spotifyNormalize = &esphome.Switch{
+		Base: esphome.Base{ObjectID: "spotify_normalize", Name: "Spotify normalize volume", Icon: "mdi:equalizer", Category: esphome.CategoryConfig},
+		OnCommand: func(on bool) {
+			if err := f.SetSpotifyChoices(config.Get().Streaming.SpotifyKbps(), on); err != nil {
+				slog.Error("saving a setting failed", "setting", "spotify_normalize", "err", err)
+				f.publishSpotify()
+			}
+		},
+	}
 	return f
 }
 
@@ -108,9 +137,9 @@ func (f *Feature) Name() string { return "streaming" }
 // ever be on and do nothing. AirPlay sets the volume follows AirPlay.
 func (f *Feature) Entities() []esphome.Entity {
 	if Has2() {
-		return []esphome.Entity{f.airplay, f.airplay2, f.airplayVolume, f.spotify}
+		return []esphome.Entity{f.airplay, f.airplay2, f.airplayVolume, f.spotify, f.spotifyBitrate, f.spotifyNormalize}
 	}
-	return []esphome.Entity{f.airplay, f.airplayVolume, f.spotify}
+	return []esphome.Entity{f.airplay, f.airplayVolume, f.spotify, f.spotifyBitrate, f.spotifyNormalize}
 }
 
 // Has2 is whether this image carries AirPlay 2: its receiver and nqptp. Whether it runs is up to the
@@ -129,6 +158,34 @@ func (f *Feature) Restore(c config.Config) {
 	f.airplay2.Set(!c.Streaming.AirPlayClassic)
 	f.airplayVolume.Set(c.Streaming.AirPlaySetsVolume)
 	f.spotify.Set(c.Streaming.Spotify)
+	f.spotifyBitrate.Set(bitrateOption(c.Streaming.SpotifyKbps()))
+	f.spotifyNormalize.Set(c.Streaming.SpotifyNormalize)
+}
+
+// publishSpotify shows Spotify's quality and normalizing as saved.
+func (f *Feature) publishSpotify() {
+	c := config.Get().Streaming
+	f.spotifyBitrate.Set(bitrateOption(c.SpotifyKbps()))
+	f.spotifyNormalize.Set(c.SpotifyNormalize)
+}
+
+// bitrateOptions are the Spotify quality select's options, lowest first: "96 kbit/s" and so on.
+func bitrateOptions() []string {
+	b := slices.Clone(config.SpotifyBitrates)
+	slices.Sort(b)
+	out := make([]string, len(b))
+	for i, k := range b {
+		out[i] = bitrateOption(k)
+	}
+	return out
+}
+
+func bitrateOption(kbps int) string { return strconv.Itoa(kbps) + " kbit/s" }
+
+// optionBitrate is the quality an option names, and whether Spotify offers it.
+func optionBitrate(v string) (int, bool) {
+	k, err := strconv.Atoi(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(v), "kbit/s")))
+	return k, err == nil && slices.Contains(config.SpotifyBitrates, k)
 }
 
 // SetAirPlay and SetSpotify are the switches, from Home Assistant, the screen or the setup page.
@@ -158,6 +215,7 @@ func (f *Feature) SetSpotifyChoices(kbps int, normalize bool) error {
 		return err
 	}
 	slog.Info("setting changed", "setting", "spotify", "bitrate", kbps, "normalize", normalize)
+	f.publishSpotify()
 	select {
 	case f.wake <- struct{}{}:
 	default:

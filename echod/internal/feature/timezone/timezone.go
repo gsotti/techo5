@@ -96,6 +96,7 @@ func (z *Zone) Choose(zone string) error {
 		return err
 	}
 	slog.Info("time zone chosen on the device", "zone", zone)
+	publish()
 	return nil
 }
 
@@ -106,6 +107,7 @@ func (z *Zone) Follow() error {
 		return err
 	}
 	slog.Info("time zone follows home assistant again")
+	publish()
 	return nil
 }
 

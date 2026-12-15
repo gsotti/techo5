@@ -41,6 +41,7 @@ func SetServer(s string) error {
 		}
 	}
 	restartNTP()
+	publish()
 	return nil
 }
 
