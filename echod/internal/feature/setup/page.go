@@ -245,7 +245,7 @@ func (f *Feature) wait(w http.ResponseWriter, r *http.Request) {
 // state is what the waiting page polls: whether the press has happened yet, and whether the device is
 // still waiting for it, so the page can say when the wait ended with nobody answering.
 //
-// Waiting is this browser's own wait, not anybody's: a page whose minute ran out would otherwise go on
+// Waiting is this browser's own wait, not anybody's: a page whose wait ran out would otherwise go on
 // saying it was waiting for as long as some other browser was. It is read before whether the browser is
 // in, because a press makes it in and ends the wait in one step: read the other way round, a press
 // between the two could look like a wait that ended with nobody let in.
@@ -533,6 +533,7 @@ var doneSaid = map[string]string{
 	"reached":    "web_page_done_reached",
 	"trusted":    "web_page_done_trusted",
 	"tested":     "web_page_done_tested",
+	"own-read":   "web_addons_own_done_read",
 	"scheduled":  "web_storage_done_scheduled",
 	"restarting": "web_storage_done_restarting",
 	"freed":      "web_libraries_done_freed",
@@ -569,8 +570,12 @@ func doneCode(what string, r *http.Request) string {
 		}
 	case "doorbell-chime":
 		return "chimed"
-	case "update-check":
+	case "update-check", "addon-own-check":
 		return "checked"
+	case "addon-own-look":
+		return "own-read"
+	case "addon-own-forget":
+		return "canceled"
 	case "update-install":
 		return "installing"
 	case "forget", "immich-forget":
@@ -964,7 +969,11 @@ func (f *Feature) wifiSection(w http.ResponseWriter, token string, scan bool) {
 	sectionOpen(w, "wifi", tr("web_page_wifi"), wifiSummary(st.Connected, st.SSID, len(saved))...)
 	switch {
 	case st.Connected:
-		fmt.Fprintf(w, `<p>%s</p>`, trf("web_page_wifi_on_s_at_s", html.EscapeString(st.SSID), html.EscapeString(st.Address)))
+		at, v6 := wifiAt(st.Address)
+		fmt.Fprintf(w, `<p>%s</p>`, trf("web_page_wifi_on_s_at_s", html.EscapeString(st.SSID), at))
+		if v6 != "" {
+			fmt.Fprintf(w, `<p>%s</p>`, v6)
+		}
 	default:
 		fmt.Fprintf(w, `<p class="bad">%s</p>`, trf("web_page_wifi_not_on_network_s", html.EscapeString(st.State)))
 	}

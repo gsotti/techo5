@@ -42,11 +42,23 @@ var (
 	// fireOSDownloads is where Fire OS keeps an update it has downloaded and not installed. On the 2nd
 	// gen Show 8 its userdata is TECHO5's /data too, so what is there is room a rootfs download lacks.
 	fireOSDownloads = "/store/userdata/ota_package"
+
+	// prevBootImage is the boot image update-boot.py (techo5-dot) keeps in the store of an Echo Dot 4th
+	// or 5th gen before it writes boot_b, named from the store root. It stays until --forget-previous
+	// removes it, and takes about 12 MB of a store that has room for one root filesystem only.
+	prevBootImage = "boot_b-prev.img"
 )
 
-// roomHint adds to a refusal for room on /data what Fire OS has left there to download, when it has:
-// the update card is where the owner reads why, and "bytes free" alone does not say what to remove.
+// roomHint adds to a refusal for room on /data what can be removed there to make it: the copy of the
+// previous boot image update-boot.py left in the store, and what Fire OS has left there to download.
+// The update card is where the owner reads why, and "bytes free" alone does not say what to remove.
 func roomHint(err error) error {
+	if fi, ferr := os.Lstat(filepath.Join(storeRoot(), prevBootImage)); ferr == nil && fi.Mode().IsRegular() && fi.Size() >= 1<<20 {
+		err = fmt.Errorf("%w. The store still holds %s (%d MB), the boot image update-boot.py kept before it "+
+			"wrote boot_b: once the new boot_b has started TECHO5, python3 tools/update-boot.py --serial <serial> "+
+			"--address <address> --forget-previous in techo5-dot removes it (the copy on the computer stays)",
+			err, prevBootImage, (fi.Size()+1<<19)>>20)
+	}
 	var size int64
 	filepath.WalkDir(fireOSDownloads, func(_ string, d os.DirEntry, werr error) error {
 		if werr == nil && d.Type().IsRegular() {
@@ -92,6 +104,7 @@ func slotSystem() bool {
 // slotctl checks the rootfs is athena's too (T5_BOARD in its device.conf against the store's board)
 // before it empties the other slot.
 func installRootfs(ctx context.Context, m Manifest, progress func(float32), phase func(string)) error {
+	defer beginEstimates()()
 	// The 2nd gen Show 5 on its 6.18 kernel runs from the pair 618/618b, which only its own init boots
 	// (slotctl works on that pair when it is the booted root; slots a and b are the 4.9 kernel's way back
 	// and are never touched). Any other root outside a and b is nobody's: nothing is fetched or written.
@@ -118,6 +131,26 @@ func installRootfs(ctx context.Context, m Manifest, progress func(float32), phas
 	if kernel.OnTrial(kernel.Default) {
 		return fmt.Errorf("update: a new kernel is on trial; %s waits until it is over", m.Version)
 	}
+	// Built from the release's pack where the unit and the manifest allow it (delta_linux.go): only the
+	// changed files are downloaded, and no tarball is stored. A failure leaves no state file on the other
+	// slot (which keeps the previous release unless the build had to give it up), and the tarball path
+	// below runs as it always has. unpacked is the tarball's tree size as the delta's index tells it.
+	var unpacked int64
+	if !pair && b.Delta != nil && deltaBoard {
+		err := installDeltaHint(ctx, m, key, b, progress, phase, &unpacked)
+		if err == nil {
+			return nil
+		}
+		if ctx.Err() != nil || errors.Is(err, errSwitchFailed) {
+			// After the switch was asked for, slotctl's state is what it is: no tarball over it.
+			return err
+		}
+		if errors.Is(err, errNoDelta) {
+			slog.Info("update: not building from the delta", "why", err)
+		} else {
+			slog.Warn("update: the delta build failed; fetching the whole rootfs", "version", m.Version, "err", err)
+		}
+	}
 	dir := tarballDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -136,9 +169,33 @@ func installRootfs(ctx context.Context, m Manifest, progress func(float32), phas
 		sweepStaleInPlace()
 	}
 	// Before the fetch, not after it: a tarball this size arriving on a full data partition is how the
-	// device ends up with no room for its own state either.
-	if err := room(dir, b.Size-partial(to, b)); err != nil {
-		return roomHint(err)
+	// device ends up with no room for its own state either. On a one-store board (cannoli, brownie), a
+	// store holding two full slots may only lack room because the other slot has not been emptied yet:
+	// empty that spare slot first when doing so makes enough room for the download.
+	needBytes := b.Size - partial(to, b)
+	// On UBIFS the download is held to a tenth more and the margin: room for data not yet written is
+	// reserved before it is, and the store also holds the unit's own state (the Dot 5 bench saw a download
+	// that fit by the bytes take the store to nothing free for a second).
+	dlNeed := needBytes
+	if fsRatio(dir) < 1 {
+		dlNeed += needBytes/10 + slotMargin
+	}
+	// An install that will be refused once the tarball is here is refused now, before the download
+	// writes it (delta_linux.go, inPlaceWouldRefuse), when the delta's index has said how large it unpacks.
+	if inPlaceBoard && unpacked > 0 {
+		if err := inPlaceWouldRefuse(b.Size, partial(to, b), unpacked); err != nil {
+			return roomHint(err)
+		}
+	}
+	if err := room(dir, dlNeed); err != nil {
+		if !inPlaceBoard || !makeRoomFromOtherSlot(ctx, dir, dlNeed) {
+			return roomHint(err)
+		}
+		// Measured again, and with the margin: what UBIFS gives back can be less than the slot's size,
+		// and a store whose free space cannot be read is not assumed to have room.
+		if want := max(dlNeed, needBytes+slotMargin); freeAt(dir) < want {
+			return roomHint(fmt.Errorf("update: %d bytes free on %s after emptying the other slot, need %d", freeAt(dir), dir, want))
+		}
 	}
 	if err := download(ctx, b, to, progress); err != nil {
 		return err
@@ -151,6 +208,10 @@ func installRootfs(ctx context.Context, m Manifest, progress func(float32), phas
 			os.Remove(to)
 		}
 		return err
+	}
+	// The other slot's tree is about to be replaced: a record of what the old one took no longer applies.
+	if other := otherSlotIn(storeRoot(), bootedSlot()).Name; other != "" {
+		os.Remove(filepath.Join(storeRoot(), "slots", other+flashSuffix))
 	}
 	slog.Info("update: installing the rootfs into the other slot", "version", m.Version, "file", to)
 	// A bar stuck at the end of the download is not what is happening now, and the unpack is the step
@@ -210,6 +271,22 @@ var runningKernel = func() string {
 var runningBuild = func() string {
 	b, _ := os.ReadFile("/proc/sys/kernel/version")
 	return string(bytes.TrimSpace(b))
+}
+
+// runningShipped is the sha256 of the shipped kernel image the kernel state says is in the boot
+// partition ("" when it does not say; a stand-in in tests).
+var runningShipped = func() string { return kernel.ShippedNow(kernel.CronosDefault) }
+
+// imageFits is whether slot name carries the kernel image in the partition now. Unknown on either side
+// (a slot from before it carried one, no kernel state) fits, as before.
+func imageFits(name string) bool {
+	cur := runningShipped()
+	b, err := os.ReadFile(filepath.Join(storeDir, "slots", name, strings.TrimPrefix(kernel.CronosDefault.ShippedSum, "/")))
+	if cur == "" || err != nil {
+		return true
+	}
+	f := strings.Fields(string(b))
+	return len(f) == 0 || strings.EqualFold(f[0], cur)
 }
 
 // isCronosMainline is whether this is the 2nd gen Show 5 on its 6.18 kernel (a stand-in in tests).
@@ -310,10 +387,16 @@ func RollBack(rolled func()) error {
 	if err := canRollBack(booted, other); err != nil {
 		return err
 	}
+	if err := otherSlotIntact(other.Name); err != nil {
+		return err
+	}
 	// On the 6.18 pair the other slot boots only on the kernel its modules are for. When the last update
 	// changed the kernel too, a slot rollback would leave a slot the kernel cannot start: the kernel goes
-	// back first (techo5 tools kernel restore), and the init then boots the slot that fits it.
-	if pairSlot(booted) && (other.Kernel != runningKernel() || !buildFits(other.Build, runningBuild())) {
+	// back first (techo5 tools kernel restore), which also makes the slot that fits it active.
+	// The build id leaves out the device trees (they change only the DTB), so a kernel image that differs
+	// only there has the same release and build: the slot's own image is compared with the one in the
+	// partition too, or a rollback would keep the newer DTB.
+	if pairSlot(booted) && (other.Kernel != runningKernel() || !buildFits(other.Build, runningBuild()) || !imageFits(other.Name)) {
 		return fmt.Errorf("update: slot %s is for kernel %q build %q and this one runs %q build %q; put the previous kernel back first "+
 			"(techo5 tools kernel restore), which boots slot %s with it", other.Name, other.Kernel, other.Build,
 			runningKernel(), runningBuild(), other.Name)

@@ -75,6 +75,9 @@ func fetchOwner(ctx context.Context) (Manifest, error) {
 	if err := decodeManifest(body, url, &m); err != nil {
 		return m, err
 	}
+	if err := m.notExpired(); err != nil {
+		return Manifest{}, err
+	}
 	return m, m.Valid()
 }
 

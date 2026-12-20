@@ -1402,7 +1402,10 @@ func TestWakeAudioDropInFullQueue(t *testing.T) {
 			if len(r.data) != 0 || len(r.data2) != 0 {
 				t.Fatalf("sent (%d, %d) bytes after full-queue drop, want (0, 0)", len(r.data), len(r.data2))
 			}
-			if warns := strings.Count(logs.String(), "level=WARN"); warns != 1 {
+			// Only this turn's warning is counted: other features log to the same default logger while
+			// the test runs (the Dot 5 build's mute latch check, every 5 s), and a count of every WARN
+			// line failed whenever one of theirs landed inside the window.
+			if warns := strings.Count(logs.String(), "wake word audio could not be queued"); warns != 1 {
 				t.Fatalf("warn lines = %d, want 1:\n%s", warns, logs.String())
 			}
 		})
@@ -1966,5 +1969,17 @@ func TestCrossingEntryForAddonTokenNeverConsumesLocal(t *testing.T) {
 	cr, ok := c.crossingEntryFor(0, t0, 0)
 	if !ok || cr.addon || cr.probability != float32(0.91) || cr.cutoff != float32(0.85) {
 		t.Fatalf("local crossing after add-on lookup: cr=%+v ok=%v, want intact local crossing", cr, ok)
+	}
+}
+
+// Home Assistant is asked for auto gain only: its noise suppression runs on the wake word check too
+// and cost real wakes and words (#1043), while auto gain alone helped.
+func TestHomeAssistantIsAskedForAutoGainWithoutNoiseSuppression(t *testing.T) {
+	as := audioSettings()
+	if as.GetNoiseSuppressionLevel() != 0 {
+		t.Errorf("noise suppression = %d, want 0", as.GetNoiseSuppressionLevel())
+	}
+	if as.GetAutoGain() != 31 || as.GetVolumeMultiplier() != 1 {
+		t.Errorf("auto gain = %d, volume multiplier = %v, want 31 and 1", as.GetAutoGain(), as.GetVolumeMultiplier())
 	}
 }

@@ -13,6 +13,7 @@ import (
 
 	esphome "github.com/ygelfand/go-esphome-device"
 
+	"github.com/HuskerMinion/techo5/echod/internal/feature/wakeword"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/wake"
 )
 
@@ -58,14 +59,16 @@ func (f *Feature) wakeActions() []*esphome.Action {
 				if err != nil {
 					return nil, fmt.Errorf("the .tflite: %w", err)
 				}
-				m, err := models().AddOwn(manifest, model, listening)
+				// As the page keeps one (wakeword.Keep): replaced in place while a slot listens for it,
+				// and Home Assistant asked again only when something changed.
+				kept, err := wakeword.Keep(models(), manifest, model)
 				if err != nil {
 					slog.Warn("wake word from the API refused", "err", err)
 					return nil, err
 				}
-				slog.Info("wake word added from the API", "id", m.ID, "phrase", m.Phrase)
-				whenIdle.ask() // so Home Assistant asks again what the device can hear
-				return map[string]any{"id": m.ID, "phrase": m.Phrase}, nil
+				m := kept.Model
+				slog.Info("wake word added from the API", "id", m.ID, "phrase", m.Phrase, "replaced", kept.Replaced)
+				return map[string]any{"id": m.ID, "phrase": m.Phrase, "replaced": kept.Replaced}, nil
 			},
 			Answers: true,
 		},
