@@ -1,4 +1,4 @@
-//go:build dot && cannoli && !churro
+//go:build dot && cannoli && !churro && !laser
 
 package mic
 
@@ -57,6 +57,11 @@ func cannoliAKM() bool {
 func setBoardGain(m *alsa.Mixer, db int) bool {
 	if athenaRunning() == &cannoliAKMKernel {
 		akmGain(m, db)
+		return true
+	}
+	// No gain control on the card (the Everest ES7210 revision's, es7210_brownie.go): the profile's
+	// gain stands.
+	if athenaRunning().gainControl == "" {
 		return true
 	}
 	athenaGain(m, db)

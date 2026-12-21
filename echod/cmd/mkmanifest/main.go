@@ -45,6 +45,9 @@ func main() {
 		// The Echo Dot 4th gen (brownie), likewise ("arm-brownie", internal/update/arch_brownie.go).
 		armBrownie    = flag.String("arm-brownie", "", "the Echo Dot 4th gen build (-tags dot,cannoli,brownie), hashed and measured")
 		rootfsBrownie = flag.String("rootfs-arm-brownie", "", "the Echo Dot 4th gen rootfs tarball, hashed and measured")
+		// The Echo 4th gen (laser), likewise ("arm-laser", internal/update/arch_laser.go).
+		armLaser    = flag.String("arm-laser", "", "the Echo 4th gen build (-tags dot,cannoli,brownie,laser), hashed and measured")
+		rootfsLaser = flag.String("rootfs-arm-laser", "", "the Echo 4th gen rootfs tarball, hashed and measured")
 		// The Echo Pop 1st gen (churro) has a 64-bit userspace ("arm64-churro", internal/update/arch_churro.go).
 		arm64Churro  = flag.String("arm64-churro", "", "the Echo Pop 1st gen build (-tags dot,cannoli,churro), hashed and measured")
 		rootfsChurro = flag.String("rootfs-arm64-churro", "", "the Echo Pop 1st gen rootfs tarball, hashed and measured")
@@ -54,6 +57,10 @@ func main() {
 		// The 2nd gen Echo Show 8 (athena) runs the Show's arm binary but a rootfs of its own, for
 		// Amazon's kernel and its vendor partition ("arm-athena", internal/update/arch_cronos.go).
 		rootfsAthena = flag.String("rootfs-arm-athena", "", "the Echo Show 8 2nd gen (athena) rootfs tarball, hashed and measured")
+		// The Echo Show 5 2nd gen on TECHO5's Linux 6.18 kernel likewise has a rootfs of its own, for that
+		// kernel's modules ("arm-cronos618", internal/update/cronos618.go); a release without one leaves
+		// those units where they are.
+		rootfsCronos618 = flag.String("rootfs-arm-cronos618", "", "the Echo Show 5 2nd gen on Linux 6.18 (cronos618) rootfs tarball, hashed and measured")
 		// The Skylight Calendar 15 (RK3566) runs the Show's arm binary on a rootfs of its own
 		// ("arm-skylight", internal/update/arch_cronos.go).
 		rootfsSkylight = flag.String("rootfs-arm-skylight", "", "the Skylight Calendar 15 rootfs tarball, hashed and measured")
@@ -89,19 +96,22 @@ func main() {
 		"arm-donut":    *armDonut,
 		"arm-cannoli":  *armCannoli,
 		"arm-brownie":  *armBrownie,
+		"arm-laser":    *armLaser,
 		"arm64-churro": *arm64Churro,
 		"arm-spot":     *armSpot,
 	}
 	rootfses := map[string]string{
-		"arm":          *rootfs,
-		"arm-dot":      *rootfsDot,
-		"arm-donut":    *rootfsDonut,
-		"arm-cannoli":  *rootfsCannoli,
-		"arm-brownie":  *rootfsBrownie,
-		"arm64-churro": *rootfsChurro,
-		"arm-spot":     *rootfsSpot,
-		"arm-athena":   *rootfsAthena,
-		"arm-skylight": *rootfsSkylight,
+		"arm":           *rootfs,
+		"arm-dot":       *rootfsDot,
+		"arm-donut":     *rootfsDonut,
+		"arm-cannoli":   *rootfsCannoli,
+		"arm-brownie":   *rootfsBrownie,
+		"arm-laser":     *rootfsLaser,
+		"arm64-churro":  *rootfsChurro,
+		"arm-spot":      *rootfsSpot,
+		"arm-athena":    *rootfsAthena,
+		"arm-skylight":  *rootfsSkylight,
+		"arm-cronos618": *rootfsCronos618,
 	}
 	if err := withRootfs(rootfses, extraRootfs); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -264,7 +274,7 @@ func runDelta(m update.Manifest, from string, builds map[string]string, rootfses
 		}
 	}
 	if m.Version == "" || from == "" || !hasBuild {
-		return fmt.Errorf("mkmanifest: -version, -from and at least one of -arm64/-arm/-arm-dot/-arm-donut/-arm-cannoli/-arm-brownie/-arm64-churro/-arm-spot are required")
+		return fmt.Errorf("mkmanifest: -version, -from and at least one of -arm64/-arm/-arm-dot/-arm-donut/-arm-cannoli/-arm-brownie/-arm-laser/-arm64-churro/-arm-spot are required")
 	}
 	if err := checkVersion(m.Version); err != nil {
 		return err

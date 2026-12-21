@@ -45,6 +45,7 @@ func (f *Feature) buildTailnetOnly() {
 // Restore puts the switch where the device was left.
 func (f *Feature) Restore(c config.Config) {
 	f.tailnetOnly.Set(c.SetupPage.TailnetOnly)
+	f.replyPlayer.Set(c.Brain.ReplyPlayer)
 	nameText.Set(c.Device.Name)
 }
 

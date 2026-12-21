@@ -405,6 +405,7 @@ come from, and what plays a station, depends on the Home Assistant token:
   the list looks like somebody else's country. The integration is optional: if it is not set up, the
   device asks radio-browser.info itself, as below, for stations near the place set on its setup
   page, or near Home Assistant's location when no place is set there.
+  The hosts the device reaches are in [What a TECHO5 device contacts on the internet](network.md).
 - **Without it**, the device asks radio-browser.info itself, for stations near the place set on its
   setup page, and plays the stream itself, with no Home Assistant in the path. Only MP3 stations are
   listed then, the kind the device plays on its own, unless the device's Music Assistant connection
@@ -555,11 +556,14 @@ template:
 
 Then pass `sensor.radio_now` as `now` in `home_radio`.
 
-**The star on the player.** Tapping the star while a station plays saves it to your favorites. The
-device does that by calling a script named exactly `script.radio_favorite_add_station`, with one
-field, `station` (the station's name), using the Home Assistant token. Nothing creates the script;
-without it the screen says "Couldn't save the station" and names the script, and the log says
-`saving to favorites failed` with a `400`. This one adds the station to the favorites `input_select`:
+**The star on the player.** For Music Assistant music on a device with Music Assistant set up, the
+star shows and toggles Music Assistant's favorite for the track instead (see
+[Music library](dashboards.md#music-library)). Otherwise, tapping the star while a station plays
+saves it to your favorites. The device does that by calling a script named exactly
+`script.radio_favorite_add_station`, with one field, `station` (the station's name), using the Home
+Assistant token. Nothing creates the script; without it the screen says "Couldn't save the station"
+and names the script, and the log says `saving to favorites failed` with a `400`. This one adds the
+station to the favorites `input_select`:
 
 ```yaml
 radio_favorite_add_station:
@@ -699,6 +703,56 @@ tail -100 /data/techo5-linux/rescue.log
    If the screen then stops at "hacked fastboot", run `fastboot -s <serial> continue` on the computer.
    After five healthy minutes the slot keeps itself (`slotctl status` shows `good`).
 
+## The 2nd gen Show 5 on Linux 6.18
+
+A 2nd gen Show 5 (`cronos`) running TECHO5 on 4.9 can move to TECHO5's own Linux 6.18 kernel with
+`tools/install-cronos618.py` (hardware video and the GPU, the same TECHO5 otherwise). The 4.9 system
+stays on the unit beside it, and the installer keeps the unit's 4.9 boot image in its backup folder
+(`backups/<serial>/way-back-4.9.img`) and on the unit, so there are always ways back:
+
+- **From 6.18, any time:** `techo5 tools kernel restore --to-4.9`. The unit restarts into its 4.9
+  system and remembers that you chose 4.9: no update moves it to 6.18 by itself.
+- **Back to 6.18 later:** on 4.9, `techo5 tools kernel restore --to-6.18`. It puts back the 6.18 kernel
+  from the 6.18 system still on the unit, on trial, and restarts: if 6.18 does not settle within three
+  starts, the unit goes back to 4.9 by itself. The 4.9 system is the release the unit had when it moved
+  to 6.18; if it is older than v1.6.85, it has no `--to-6.18` yet, so run the 6.18 system's own copy:
+  ```
+  S=$(cat /store/active618 2>/dev/null || echo 618); /store/slots/$S/usr/local/bin/techo5 tools kernel restore --to-6.18
+  ```
+  If no 6.18 system is left on the unit, run the installer
+  again: on a unit where you chose 4.9 it asks you to type `CHOOSE-6.18` first (`--choose-618` in a
+  script), and clears that choice once 6.18 answers. If 6.18 did not answer before the installer ended, it
+  prints a `--finish-choice` command: run it once the unit is on 6.18, and it clears the choice after
+  checking that it is the same unit.
+- **During the install, before the switch or while 4.9 still answers:**
+  `python3 tools/install-cronos618.py --host <address> --abort`.
+
+On 6.18, "restart into recovery" or "into the bootloader" is a plain restart.
+
+<a id="cronos-618-rescue"></a>
+### If 6.18 does not start (rescue)
+
+A 6.18 trial counts a try only once the system has started, and a system that starts but never settles
+goes back to 4.9 by itself after three tries. A screen that stays dark, or a unit that keeps restarting
+before the system starts, does not fix itself. Then:
+
+1. Connect the Show's micro-USB port to your computer with a data cable.
+2. Unplug the Show's power. Hold **Volume Down** alone, and plug the power back in while you hold it,
+   until the screen shows `=> FASTBOOT mode`. `fastboot getvar product` should answer `CRONOS`.
+3. Write the 4.9 boot image back and start it:
+   ```
+   fastboot flash boot backups/<serial>/way-back-4.9.img
+   fastboot continue
+   ```
+   Use `fastboot continue`, not `fastboot reboot`: on this bootloader a reboot lands in fastboot again.
+   If that image is missing, `backups/<serial>/boot-p9-full.img` (the whole 16 MiB partition, kept by the
+   installer) works the same way.
+4. Once 4.9 answers on the network: `python3 tools/install-cronos618.py --host <address> --abort`, so
+   the unit's records say it is on 4.9 again.
+
+If fastboot does not come up at all, the unlock's own recovery (see
+[Unlock the bootloader first](#unlock-the-bootloader-first)) is the last way back.
+
 ## Troubleshooting
 
 | Symptom | Cause and fix |
@@ -717,3 +771,21 @@ tail -100 /data/techo5-linux/rescue.log
 To go back to LineageOS: boot TWRP from `recovery` (run `/usr/local/bin/rebootto recovery` on the USB
 serial console or over SSH), flash the LineageOS zip (which rewrites `system`) and the LineageOS boot
 image.
+
+## The older route: the daemon beside LineageOS
+
+Before the Linux image, the daemon ran as an init service on LineageOS 18.1. That still works, on a
+unit with USB debugging and rooted debugging enabled:
+
+```powershell
+cd echod
+$env:GOOS='linux'; $env:GOARCH='arm'; $env:GOARM='7'; $env:CGO_ENABLED='0'
+go build -trimpath -ldflags '-s -w' -o ../bin/echod-arm ./cmd/echod
+cd ..
+.\tools\install-cronos.ps1 -Serial <adb serial> -Name "Kitchen" -KeyFile .\kitchen.psk
+```
+
+The installer puts the daemon in place as an init service, switches Android to its null audio HAL
+(the daemon owns the microphone and speaker), provisions the name, API key and wake word models, and
+reboots. Home Assistant then discovers the device as an ESPHome node; paste the key when asked.
+Android and any app on the screen keep running, silently.
