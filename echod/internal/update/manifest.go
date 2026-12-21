@@ -164,10 +164,10 @@ func Fetch(ctx context.Context, c Channel) (Manifest, error) {
 	ctx, cancel := context.WithTimeout(ctx, manifestTimeout)
 	defer cancel()
 
-	// An owner's server, on a build that has one, is asked first (owner.go).
-	if HasOwner() {
-		m, err := fetchOwner(ctx)
-		if !errors.Is(err, errNoOwnerBuild) {
+	// A custom server, on a build that has one, is asked first (custom.go).
+	if HasCustom() {
+		m, err := fetchCustom(ctx)
+		if !errors.Is(err, errNoCustomBuild) {
 			return m, err
 		}
 	}
